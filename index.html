@@ -65,7 +65,7 @@ return `${ALERT?`<div class="al">${e(ALERT)}<br><button onclick="free()">Liberar
 <div class="sm">${Object.entries(by).map(([k,v])=>`${e(k)}: ${v}`).join(' · ')||'Toca una silla para registrar'}</div></div>
 ${grid(t)}
 <div class="sm" style="margin:6px 0">🎫 con tiquete · ⚠️ sin tiquete · 🕓 tiquete hecho después</div>
-<div class="card"><label>Llegada a destino</label><div class="r"><select id="ap">${tStops(t).map(x=>`<option>${e(x)}</option>`).join('')}</select><button onclick="arrive($('ap').value)">Llegué</button></div>
+<div class="card"><label>Llegada a destino</label><div class="r"><select id="ap">${tStops(t).map(x=>`<option ${x==nxs(t)?'selected':''}>${e(x)}</option>`).join('')}</select><button onclick="arrive($('ap').value)">Llegué</button></div>
 <label class="r" style="color:var(--tx)"><input type="checkbox" style="width:auto" onchange="gps(this.checked)" ${wid?'checked':''}> Alertas por GPS al acercarme (5 km)</label></div>
 ${expCard(t)}<button class="pr" onclick="closeTrip()">Cerrar recorrido</button>`}
 function startTrip(){const n=+$('sn').value,d=$('sd').value,so=dayOrders(d);if(so.length&&!so.some(o=>o.n==n)&&!confirm('Esa orden no es la programada para ese día. ¿Registrarla como cambio de ruta?'))return;startDay(d,n)}
@@ -82,8 +82,12 @@ function saveSeat(id){const t=cur(),b={from:$('mf').value,to:$('mt').value,qty:1
 if(i>=0){t.p[i]={...b,s:t.p[i].s}}else{const N=Math.max(1,+$('mq').value||1),busy=act(t).map(x=>+x.s),all=[];for(let k=0;k<S.bus.seats;k++){const s=(+id-1+k)%S.bus.seats+1;if(!S.bus.off.includes(s)&&!busy.includes(s))all.push(s)}
 if(all.length<N)return toast('Solo hay '+all.length+' sillas libres');all.slice(0,N).forEach(s=>t.p.push({...b,s}));if(N>1)toast('Sillas asignadas: '+all.slice(0,N).join(', '))}save();closeM();render()}
 function relSeat(id,keep){const t=cur(),i=t.p.findIndex(x=>x.s==id&&!x.off);keep?t.p[i].off=true:t.p.splice(i,1);save();closeM();render()}
-function arrive(pl){const t=cur(),a=act(t),d=a.filter(x=>x.to==pl),n=sum(d);ALP=pl;ALERT=`📍 Llegada a ${pl}: se bajan ${n} (${d.map(x=>x.s).join(', ')||'ninguno'}) · siguen ${sum(a)-n}`;navigator.vibrate&&navigator.vibrate([300,100,300]);render()}
-function free(){act(cur()).filter(x=>x.to==ALP).forEach(x=>x.off=true);ALERT='';save();render()}
+let UNDO=[];
+function nxs(t){const st=tStops(t),lv=(t.vis||[]).reduce((m,p)=>Math.max(m,st.indexOf(p)),0);return st[Math.min(lv+1,st.length-1)]}
+function arrive(pl){const t=cur();if(!t)return;const a=act(t),st=tStops(t),ix=st.indexOf(pl),d=a.filter(x=>x.to==pl||(ix>=0&&st.indexOf(x.to)>=0&&st.indexOf(x.to)<ix)),n=sum(d),r=sum(a)-n;d.forEach(x=>x.off=true);UNDO=d;(t.vis=t.vis||[]).includes(pl)||t.vis.push(pl);save();navigator.vibrate&&navigator.vibrate([300,100,300]);render();
+modal(`<h3>📍 Llegada a ${e(pl)}</h3><div class="tot">Se bajan ${n}${n?' · sillas '+d.map(x=>+x.s).sort((p,q)=>p-q).join(', '):''}</div><div style="margin-top:6px">Siguen a bordo: <b>${r}</b></div><div class="sm" style="margin-top:6px">Las sillas quedaron libres para nuevos pasajeros. Lo cobrado a esos pasajeros se conserva en el cierre.</div><div class="bt"><button class="pr" style="margin:0" onclick="closeM()">Entendido</button>${n?'<button onclick="undoArr()">Deshacer</button>':''}</div>`)}
+function undoArr(){const t=cur();UNDO.forEach(x=>{if(!act(t).some(y=>y.s==x.s))x.off=false});UNDO=[];save();closeM();render()}
+function free(){ALERT='';render()}
 let wid=0;const cd=n=>{const v=Object.values(TN).find(x=>x[0]==n&&x[1]);return v&&[v[1],v[2]]};
 const km=(a,b,c,d)=>{const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 12742*Math.asin(Math.sqrt(x))};
 function gps(on){if(wid){navigator.geolocation.clearWatch(wid);wid=0}if(on&&navigator.geolocation)wid=navigator.geolocation.watchPosition(p=>{const t=cur();if(!t)return;for(const x of act(t)){const c=cd(x.to);if(c&&!t.al.includes(x.to)&&km(p.coords.latitude,p.coords.longitude,c[0],c[1])<5){t.al.push(x.to);arrive(x.to);save();break}}},()=>toast('GPS no disponible'),{enableHighAccuracy:true});else if(on)toast('Este dispositivo no tiene GPS')}
